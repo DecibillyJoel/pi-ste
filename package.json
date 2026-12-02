@@ -1,0 +1,27 @@
+{
+  "name": "pi-ste",
+  "version": "0.4.1",
+  "private": true,
+  "license": "MIT",
+  "description": "ASD-STE100 Simplified Technical English for pi: the asd-ste100 skill and the ste_lint tool.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc -p .",
+    "sync-upstream": "scripts/sync-upstream.sh"
+  },
+  "keywords": [
+    "pi-extension",
+    "pi-package",
+    "pi-skill",
+    "asd-ste100",
+    "simplified-technical-english"
+  ],
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "^1.6.0",
+    "typescript": "^6.0.3"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  }
+}
