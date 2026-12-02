@@ -43,7 +43,7 @@ the before-and-after examples and the linter script.
 The skill is vendored, and a scheduled GitHub Action keeps it current. You never
 manage the skill by hand.
 
-- `.github/workflows/sync-upstream.yml` runs every Monday and on demand.
+- `.github/workflows/sync-upstream.yml` runs every day and on demand.
 - It calls `scripts/sync-upstream.sh`. That script reads
   `danyuchn/asd-ste100-skill` at `master` HEAD, copies the skill files, and
   records the commit in `.upstream-commit`.
