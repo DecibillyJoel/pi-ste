@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import register, { LINT_SCRIPT } from "../extensions/ste-lint/index.ts";
+import register, { LINT_SCRIPT, parseReport } from "../extensions/ste-lint/index.ts";
 
 interface ToolResult {
 	content: Array<{ type: string; text: string }>;
@@ -102,6 +102,63 @@ test("refuses a call with no input", async () => {
 	const result = await tool.execute("call", {}, signal, {}, ctx);
 	assert.equal(result.isError, true);
 	assert.match(text(result), /needs input/);
+});
+
+test("ignores the files list when text is given", async () => {
+	const result = await tool.execute(
+		"call",
+		{ text: "Open the valve.", files: ["missing-file.md"] },
+		signal,
+		{},
+		ctx,
+	);
+	assert.notEqual(result.isError, true, "text wins, so a missing file must not fail the call");
+	assert.equal(Number(result.details.count), 0);
+	assert.match(text(result), /`text` wins/);
+});
+
+test("reports a cancelled run as cancelled", async () => {
+	const controller = new AbortController();
+	controller.abort();
+	const result = await tool.execute("call", { text: "Open the valve." }, controller.signal, {}, ctx);
+	assert.notEqual(result.isError, true, "a cancellation is not a tool fault");
+	assert.match(text(result), /cancel/i);
+});
+
+test("rejects a baseline that is not a non-negative integer", async () => {
+	const result = await tool.execute("call", { text: "Open the valve.", baseline: 1.5 }, signal, {}, ctx);
+	assert.equal(result.isError, true);
+	assert.match(text(result), /integer/);
+	assert.doesNotMatch(text(result), /usage: ste-lint\.py/);
+});
+
+test("rejects a negative baseline", async () => {
+	const result = await tool.execute("call", { text: "Open the valve.", baseline: -1 }, signal, {}, ctx);
+	assert.equal(result.isError, true);
+	assert.match(text(result), /integer/);
+});
+
+test("summarises a linter failure without the usage dump", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-ste-"));
+	try {
+		const result = await tool.execute("call", { files: [dir] }, signal, {}, ctx);
+		assert.equal(result.isError, true);
+		assert.match(text(result), /Is a directory/);
+		assert.doesNotMatch(text(result), /usage: ste-lint\.py/);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("accepts a report object and rejects anything else", () => {
+	const report = parseReport('{"count":0,"hard_count":0,"words":6}');
+	assert.ok(report, "a JSON object parses");
+	assert.equal(report.count, 0);
+	assert.equal(parseReport("null"), undefined, "a null payload is not a report");
+	assert.equal(parseReport("[]"), undefined, "an array is not a report");
+	assert.equal(parseReport("7"), undefined, "a number is not a report");
+	assert.equal(parseReport("not json"), undefined);
+	assert.equal(parseReport(""), undefined);
 });
 
 test("lets text win over files", async () => {

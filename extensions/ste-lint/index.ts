@@ -44,6 +44,94 @@ interface RunResult {
 	code: number | null;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function toNumber(value: unknown): number | undefined {
+	return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function toViolation(value: unknown): Violation | undefined {
+	if (!isRecord(value)) return undefined;
+	const violation: Violation = {};
+	if (typeof value.file === "string") violation.file = value.file;
+	if (typeof value.rule === "string") violation.rule = value.rule;
+	if (typeof value.message === "string") violation.message = value.message;
+	if (typeof value.match === "string") violation.match = value.match;
+	const line = toNumber(value.line);
+	if (line !== undefined) violation.line = line;
+	const col = toNumber(value.col);
+	if (col !== undefined) violation.col = col;
+	return violation;
+}
+
+/**
+ * Read a linter report from stdout.
+ *
+ * Returns `undefined` unless stdout holds a JSON object. A non-object payload,
+ * an unreadable payload and an empty string all count as no report. Known
+ * fields are copied with a type check, so a caller never reads an unvalidated cast.
+ */
+export function parseReport(raw: string): LintReport | undefined {
+	if (typeof raw !== "string") return undefined;
+	const trimmed = raw.trim();
+	if (trimmed.length === 0) return undefined;
+
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(trimmed);
+	} catch {
+		return undefined;
+	}
+	if (!isRecord(parsed)) return undefined;
+
+	const report: LintReport = {};
+	if (Array.isArray(parsed.violations)) {
+		report.violations = parsed.violations
+			.map(toViolation)
+			.filter((violation): violation is Violation => violation !== undefined);
+	}
+	const count = toNumber(parsed.count);
+	if (count !== undefined) report.count = count;
+	const hardCount = toNumber(parsed.hard_count);
+	if (hardCount !== undefined) report.hard_count = hardCount;
+	const baseline = toNumber(parsed.baseline);
+	if (baseline !== undefined) report.baseline = baseline;
+	const words = toNumber(parsed.words);
+	if (words !== undefined) report.words = words;
+	const rate = toNumber(parsed.per_100_words);
+	if (rate !== undefined) report.per_100_words = rate;
+	return report;
+}
+
+/**
+ * Drop the argparse usage block from stderr.
+ *
+ * The linter prints a usage banner before its own error line. The banner hides
+ * the cause, so keep only the message that names the problem.
+ */
+function summariseStderr(stderr: string): string {
+	const kept: string[] = [];
+	let inUsage = false;
+	for (const line of stderr.split("\n")) {
+		if (/^\s*usage:/i.test(line)) {
+			inUsage = true;
+			continue;
+		}
+		if (inUsage) {
+			if (/^\s+\S/.test(line)) continue;
+			inUsage = false;
+		}
+		kept.push(line);
+	}
+	return kept.join("\n").trim();
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+	return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
 function runLint(args: string[], stdin: string | null, signal?: AbortSignal): Promise<RunResult> {
 	return new Promise((settle, fail) => {
 		const child = spawn("python3", [LINT_SCRIPT, ...args], {
@@ -110,6 +198,19 @@ export default function (pi: ExtensionAPI) {
 				const hasText = typeof params.text === "string";
 				const files = params.files ?? [];
 
+				if (params.baseline !== undefined && !isNonNegativeInteger(params.baseline)) {
+					return {
+						content: [
+							{
+								type: "text",
+								text: `ste_lint needs \`baseline\` to be a non-negative integer. Got ${String(params.baseline)}.`,
+							},
+						],
+						details: { baseline: params.baseline },
+						isError: true,
+					};
+				}
+
 				if (!hasText && files.length === 0) {
 					return {
 						content: [
@@ -125,29 +226,26 @@ export default function (pi: ExtensionAPI) {
 					};
 				}
 
-				// A missing file makes the script print a traceback, so check the paths
-				// first and name the file that is absent.
-				for (const file of files) {
-					const path = isAbsolute(file) ? file : resolve(ctx.cwd, file);
-					if (!existsSync(path)) {
-						return {
-							content: [{ type: "text", text: `ste_lint cannot read ${path}: the file does not exist.` }],
-							details: { missing: path },
-							isError: true,
-						};
-					}
-				}
-
 				const args = ["--json"];
-				if (typeof params.baseline === "number") args.push("--baseline", String(params.baseline));
+				if (params.baseline !== undefined) args.push("--baseline", String(params.baseline));
 				if (params.disable && params.disable.length > 0) args.push("--disable", params.disable.join(","));
 
 				let stdin: string | null = null;
 				if (hasText) {
 					stdin = params.text as string;
 				} else {
+					// A missing file makes the script print a traceback, so check the paths
+					// first and name the file that is absent.
 					for (const file of files) {
-						args.push(isAbsolute(file) ? file : resolve(ctx.cwd, file));
+						const path = isAbsolute(file) ? file : resolve(ctx.cwd, file);
+						if (!existsSync(path)) {
+							return {
+								content: [{ type: "text", text: `ste_lint cannot read ${path}: the file does not exist.` }],
+								details: { missing: path },
+								isError: true,
+							};
+						}
+						args.push(path);
 					}
 				}
 
@@ -155,6 +253,12 @@ export default function (pi: ExtensionAPI) {
 				try {
 					result = await runLint(args, stdin, signal);
 				} catch (error) {
+					if (signal?.aborted) {
+						return {
+							content: [{ type: "text", text: "ste_lint was cancelled. Nothing was linted." }],
+							details: { cancelled: true },
+						};
+					}
 					return {
 						content: [{ type: "text", text: `ste_lint could not run ${LINT_SCRIPT}: ${String(error)}` }],
 						details: {},
@@ -162,11 +266,16 @@ export default function (pi: ExtensionAPI) {
 					};
 				}
 
-				let report: LintReport;
-				try {
-					report = JSON.parse(result.stdout) as LintReport;
-				} catch {
-					const detail = result.stderr.trim() || result.stdout.trim() || "no output";
+				if (signal?.aborted) {
+					return {
+						content: [{ type: "text", text: "ste_lint was cancelled. Nothing was linted." }],
+						details: { cancelled: true },
+					};
+				}
+
+				const report = parseReport(result.stdout);
+				if (!report) {
+					const detail = summariseStderr(result.stderr) || result.stdout.trim() || "no output";
 					return {
 						content: [
 							{
