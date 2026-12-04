@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 - 2026-12-04
+
+- Sync `danyuchn/asd-ste100-skill` to `c5026c9e262e62bf8c500a46a195a92b2469765f` (upstream 0.4.1).
+
 ## 0.5.0 - 2026-12-02
 
 - Declare a `pi` manifest for the extension and the skill.
