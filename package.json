@@ -1,6 +1,6 @@
 {
   "name": "pi-ste",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "license": "MIT",
   "description": "ASD-STE100 Simplified Technical English for pi: the asd-ste100 skill and the ste_lint tool.",
   "type": "module",
