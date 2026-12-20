@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.4 - 2026-12-20
+
+- Sync `danyuchn/asd-ste100-skill` to `d0840dcf1696a499e86b80a1f49af674b53f419c` (upstream 0.4.1).
+
 ## 0.5.3 - 2026-12-19
 
 - Sync `danyuchn/asd-ste100-skill` to `c2e068569684c6504d759b037529a4d08ae70888` (upstream 0.4.1).
