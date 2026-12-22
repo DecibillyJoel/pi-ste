@@ -2518,6 +2518,11 @@ def report(findings, words_total, as_json, hard_count, baseline):
     print("Hedges/modality (may, might, could) are never flagged: confidence is content.")
 
 
+def _check(condition, *detail):
+    if not condition:
+        raise AssertionError(detail[0] if len(detail) == 1 else detail)
+
+
 def selftest():
     bad = ("The panel is removed; spin up the job. "
            "Perform an analysis of the seamless log. "
@@ -2526,7 +2531,7 @@ def selftest():
     rules = {f["rule"] for f in bad_findings}
     for expected in ("semicolon", "phrasal-verb", "nominalization",
                      "marketing-adjective", "passive-voice", "present-perfect"):
-        assert expected in rules, (expected, bad_findings)
+        _check(expected in rules, (expected, bad_findings))
 
     # MkDocs admonition title variants, including multiple classes and no space.
     for title in (
@@ -2538,14 +2543,14 @@ def selftest():
         "???+ note",
         '!!! note "Quoted title"',
     ):
-        assert ADMONITION_TITLE.fullmatch(title), title
+        _check(ADMONITION_TITLE.fullmatch(title), title)
     for title in ("!!!+ note", "!!!+note"):
-        assert not ADMONITION_TITLE.fullmatch(title), title
+        _check(not ADMONITION_TITLE.fullmatch(title), title)
 
     # Long admonition titles are headings, not prose sentences.
     long_title = '!!! note "' + " ".join(["title"] * 30) + '"'
     findings, _ = lint(long_title)
-    assert not any(f["rule"] == "long-sentence" for f in findings), findings
+    _check(not any(f["rule"] == "long-sentence" for f in findings), findings)
 
     # A standalone title does not join the four-space-indented body sentence.
     body = " ".join(["word"] * 26) + "."
@@ -2553,8 +2558,8 @@ def selftest():
     long_sentences = [
         f for f in findings if f["rule"] == "long-sentence"
     ]
-    assert len(long_sentences) == 1, findings
-    assert long_sentences[0]["match"] == "26 words", findings
+    _check(len(long_sentences) == 1, findings)
+    _check(long_sentences[0]["match"] == "26 words", findings)
 
     # A four-space-indented title inside a list item is also standalone.
     list_title = '!!! info inline end "' + " ".join(["title"] * 30) + '"'
@@ -2562,50 +2567,50 @@ def selftest():
     long_sentences = [
         f for f in findings if f["rule"] == "long-sentence"
     ]
-    assert len(long_sentences) == 1, findings
-    assert long_sentences[0]["line"] == 3, findings
-    assert long_sentences[0]["match"] == "26 words", findings
+    _check(len(long_sentences) == 1, findings)
+    _check(long_sentences[0]["line"] == 3, findings)
+    _check(long_sentences[0]["match"] == "26 words", findings)
 
     # A long whitespace-only title candidate must fail quickly.
-    assert not ADMONITION_TITLE.fullmatch("!!!" + " " * 32000)
+    _check(not ADMONITION_TITLE.fullmatch("!!!" + " " * 32000))
     # Many class words followed by a broken title must also fail without backtracking.
-    assert not ADMONITION_TITLE.fullmatch("!!! " + "info " * 16000 + '"')
+    _check(not ADMONITION_TITLE.fullmatch("!!! " + "info " * 16000 + '"'))
     # hedges must never be flagged, including modal + perfect infinitive
     findings, _ = lint("The request may have failed. It could be a timeout. "
                        "The disk might have filled.")
-    assert findings == [], findings
+    _check(findings == [], findings)
     # irregular participles: "has run" is a compound tense as much as "has failed"
     findings, _ = lint("The task has run. The job has set the flag. We have begun.")
-    assert sum(1 for f in findings if f["rule"] == "present-perfect") == 3, findings
+    _check(sum(1 for f in findings if f["rule"] == "present-perfect") == 3, findings)
     findings, _ = lint("The job may have run.")
-    assert not any(f["rule"] == "present-perfect" for f in findings), findings
+    _check(not any(f["rule"] == "present-perfect" for f in findings), findings)
     # Modal perfects remain protected across negation and variable whitespace.
     for modal in ("may", "might", "could", "should", "would", "must"):
         for gap in (" ", "  ", "\t", " not "):
             findings, _ = lint(f"The task {modal}{gap}have run.")
-            assert not any(f["rule"] == "present-perfect" for f in findings), findings
+            _check(not any(f["rule"] == "present-perfect" for f in findings), findings)
     findings, _ = lint("The task couldn't have run. The task MAY NOT HAVE RUN.")
-    assert not any(f["rule"] == "present-perfect" for f in findings), findings
+    _check(not any(f["rule"] == "present-perfect" for f in findings), findings)
     findings, _ = lint("It might already have finished. It could not possibly have run. "
                        "It may never have started. It should probably have stopped.")
-    assert not any(f["rule"] == "present-perfect" for f in findings), findings
+    _check(not any(f["rule"] == "present-perfect" for f in findings), findings)
     findings, _ = lint("It cannot have run. It won't have finished. It can't have stopped. "
                        "It may well have failed. It may very well have failed.\n\n"
                        "The request may\nhave failed.")
-    assert not any(f["rule"] == "present-perfect" for f in findings), findings
+    _check(not any(f["rule"] == "present-perfect" for f in findings), findings)
     # a modal in an earlier paragraph does not protect the next one
     findings, _ = lint("It may\n\nhave failed.")
-    assert sum(f["rule"] == "present-perfect" for f in findings) == 1, findings
+    _check(sum(f["rule"] == "present-perfect" for f in findings) == 1, findings)
     # the quote prefix and the list marker are markup: a modal at the end of the
     # line before still protects the perfect, also in a quote and in a list
     for text in ("> It may\n> have failed.", "> > It may\n> > have failed.",
                  "It may\nhave failed.", "- It may\n  have run.", "> - It may\n>   have run."):
         findings, _ = lint(text)
-        assert not any(f["rule"] == "present-perfect" for f in findings), (text, findings)
+        _check(not any(f["rule"] == "present-perfect" for f in findings), (text, findings))
     for text in ("> It may\n>\n> have failed.", "> It may\n>> have failed."):
         findings, _ = lint(text)
         perfect_lines = [f["line"] for f in findings if f["rule"] == "present-perfect"]
-        assert perfect_lines == [text.count("\n") + 1], (text, findings)
+        _check(perfect_lines == [text.count("\n") + 1], (text, findings))
     # a phrase that a line break splits is found once, where it starts, also in a
     # quote and in a list item; a blank line, a list item or a code span ends it
     for text, found in (("Next we spin\nup the server.", [("phrasal-verb", 1, 9)]),
@@ -2621,34 +2626,34 @@ def selftest():
                         ("Run `spin`\nup the server.", []),
                         ("| We spin |\n| up |", [])):
         findings, _ = lint(text)
-        assert [(f["rule"], f["line"], f["col"]) for f in findings] == found, (text, findings)
+        _check([(f["rule"], f["line"], f["col"]) for f in findings] == found, (text, findings))
     # an adverb without a modal is not a hedge
     findings, _ = lint("The task already has run. They probably have finished.")
-    assert sum(f["rule"] == "present-perfect" for f in findings) == 2, findings
+    _check(sum(f["rule"] == "present-perfect" for f in findings) == 2, findings)
     findings, _ = lint("The task has run. We have begun. The flag is set.")
-    assert sum(f["rule"] == "present-perfect" for f in findings) == 2, findings
-    assert any(f["rule"] == "passive-voice" for f in findings), findings
+    _check(sum(f["rule"] == "present-perfect" for f in findings) == 2, findings)
+    _check(any(f["rule"] == "passive-voice" for f in findings), findings)
     findings, _ = lint("The task is gone.")
-    assert not any(f["rule"] == "passive-voice" for f in findings), findings
+    _check(not any(f["rule"] == "passive-voice" for f in findings), findings)
     # code blocks skipped
     findings, _ = lint("```\nx = a; y = b\n```")
-    assert findings == []
+    _check(findings == [])
     # a fence closes only on the same character, at least as long, with nothing after it
     for text in ("````md\n```\n````\n\nProse; here.",
                  "```\n~~~\n```\n\nProse; here.",
                  "~~~~\n~~~\n~~~~\n\nProse; here."):
         findings, _ = lint(text)
-        assert [f["rule"] for f in findings] == ["semicolon"], (text, findings)
+        _check([f["rule"] for f in findings] == ["semicolon"], (text, findings))
     findings, _ = lint("```\n```sh\nx = a; y = b\n```")
-    assert findings == [], findings
+    _check(findings == [], findings)
     # a fence inside a blockquote is a fence
     findings, _ = lint("Text.\n\n> ```\n> x = a; y = b\n> ```\n\nProse; here.")
-    assert [(f["rule"], f["line"]) for f in findings] == [("semicolon", 7)], findings
+    _check([(f["rule"], f["line"]) for f in findings] == [("semicolon", 7)], findings)
     # the dangling-conjunction rule uses the same fence state
     findings, _ = lint("````md\n```\n- Do this and\n````")
-    assert findings == [], findings
+    _check(findings == [], findings)
     findings, _ = lint("- Do this\n  ````md\n  ```\n  code and\n  ````\n- Do that")
-    assert findings == [], findings
+    _check(findings == [], findings)
     # it tracks HTML blocks: there no fence opens and no list item starts
     for text, lines in (("<div>\n```\n</div>\n\n- Open the valve and\n", [5]),
                         ("<!--\n```\n-->\n- Open the valve and\n", [4]),
@@ -2827,7 +2832,7 @@ def selftest():
                         # "<br>" after an item starts an HTML block outside the list
                         ("-\tText\n<br>\n- Run tests and\n", [])):
         findings, _ = lint(text)
-        assert [f["line"] for f in findings if f["rule"] == "dangling-conjunction"] == lines, (text, findings)
+        _check([f["line"] for f in findings if f["rule"] == "dangling-conjunction"] == lines, (text, findings))
     # a quoted fence ends with its quote, and a deeper ">" in a fence is code
     for text, lines in (("> ```\n> code\n\nProse; here.", [4]),
                         ("```\n> ```\nx; y\n```\n\nProse; here.", [6]),
@@ -2836,39 +2841,39 @@ def selftest():
                         ("```foo`bar\nProse; here.", [2]),
                         ("```\nx; y\n```` \t\n\nProse; here.", [5])):
         findings, _ = lint(text)
-        assert [f["line"] for f in findings if f["rule"] == "semicolon"] == lines, (text, findings)
+        _check([f["line"] for f in findings if f["rule"] == "semicolon"] == lines, (text, findings))
     # the end of a quoted fence in a list item does not join the next line to the item
     findings, _ = lint("- Item\n  > ```\n  > code\nProse and")
-    assert findings == [], findings
+    _check(findings == [], findings)
     # a tab is indent up to the next tab stop of 4, from its real column, also after ">"
     # a paragraph back at the parent item, or after a quote in the item, is prose
     findings, _ = lint("- Step one\n    - detail\n\n    Back in step one.\n\n    Another; paragraph.\n")
-    assert [(f["rule"], f["line"]) for f in findings] == [("semicolon", 6)], findings
+    _check([(f["rule"], f["line"]) for f in findings] == [("semicolon", 6)], findings)
     findings, _ = lint("- Item\n\n  > quote\n\n    More; text.\n")
-    assert [(f["rule"], f["line"]) for f in findings] == [("semicolon", 5)], findings
+    _check([(f["rule"], f["line"]) for f in findings] == [("semicolon", 5)], findings)
     # a backtick on a table row is text, and an escaped backtick opens no span
     for text in ("Press the ` key; it opens.\n| a | b ` c |\n|---|---|\n",
                  "Type \\` to quote; it opens.\nThen run `x` now.\n",
                  "Mail <a`b@x.io> now; then `wait.\n"):
         findings, _ = lint(text)
-        assert [(f["rule"], f["line"]) for f in findings] == [("semicolon", 1)], (text, findings)
+        _check([(f["rule"], f["line"]) for f in findings] == [("semicolon", 1)], (text, findings))
     # an open span ends at an escaped backtick and at a backtick in a later
     # autolink: a backslash and a "<" in a code span are text (#79)
     for text in ("A ` mark; here.\nSee <https://x.io/`a>.\n",
                  "Run `a;\nb\\` now.\n",
                  "Use `a; b\n<https://x.io/`c> now.\n"):
         findings, _ = lint(text)
-        assert not any(f["rule"] == "semicolon" for f in findings), (text, findings)
+        _check(not any(f["rule"] == "semicolon" for f in findings), (text, findings))
     # a sibling item with a wider marker is no child item (#79)
     for text in ("9. nine\n10. ten\n\n   Back text.\n\n    code; here\n",
                  "99. nine\n100. ten\n\n    Back text.\n\n     code; here\n"):
         findings, _ = lint(text)
-        assert not any(f["rule"] == "semicolon" for f in findings), (text, findings)
+        _check(not any(f["rule"] == "semicolon" for f in findings), (text, findings))
     # an ordered marker that is not 1 does not interrupt a paragraph, so no fence opens (#79)
     for text in ("Text here\n2. ```\nnext; line\n\nMore; text.\n",
                  "Text here\n2) ~~~\nnext; line\n\nMore; text.\n"):
         findings, _ = lint(text)
-        assert [(f["rule"], f["line"]) for f in findings] == [("semicolon", 3), ("semicolon", 5)], (text, findings)
+        _check([(f["rule"], f["line"]) for f in findings] == [("semicolon", 3), ("semicolon", 5)], (text, findings))
     # a fence in a list item ends where the item ends (#74)
     for text, lines_ in (("- ```\n  code\n- next; item\n\nProse; here.\n", [3, 5]),
                          ("- item\n\n  ```\n  code\n- next; item\n\nProse; here.\n", [5, 7]),
@@ -2897,13 +2902,13 @@ def selftest():
                          ("-     x\n      ```\n  y;\n  still;\n", [3, 4]),
                          ("- foo\n\n      ```\n  e;\n", [4])):
         findings, _ = lint(text)
-        assert [(f["rule"], f["line"]) for f in findings] == [("semicolon", n) for n in lines_], (text, findings)
+        _check([(f["rule"], f["line"]) for f in findings] == [("semicolon", n) for n in lines_], (text, findings))
     # a file name with an upper-case extension is no verb (#79)
     findings, _ = lint("Check the figure. Then run Verify.PY now.\n")
-    assert not any(f["rule"] == "synonym-rotation" for f in findings), findings
+    _check(not any(f["rule"] == "synonym-rotation" for f in findings), findings)
     # a real span still hides the semicolon on the next line
     findings, _ = lint("See `the\ncode; here`\n")
-    assert not any(f["rule"] == "semicolon" for f in findings), findings
+    _check(not any(f["rule"] == "semicolon" for f in findings), findings)
     # a fence on the line of a list marker is code, so the prose after it is read
     for text, line in (("- ```python\n  a; b\n  ```\n\nProse; here.", 5),
                        ("1. ~~~\n   a; b\n   ~~~\n\nProse; here.", 5),
@@ -2912,9 +2917,9 @@ def selftest():
                        ("1. ~~~\n  a; b\n  ~~~\n\nProse; here.", 2),
                        ("> - ```python\n>   a; b\n>   ```\n\n> Prose; here.", 5)):
         findings, _ = lint(text)
-        assert [(f["rule"], f["line"]) for f in findings] == [("semicolon", line)], (text, findings)
+        _check([(f["rule"], f["line"]) for f in findings] == [("semicolon", line)], (text, findings))
     findings, _ = lint("- see ```this; code\n")
-    assert [f["rule"] for f in findings] == ["semicolon"], findings
+    _check([f["rule"] for f in findings] == ["semicolon"], findings)
     for text, line in (("\t```\n\tx = 1\n\t```\n\nProse; here.", 5),
                        ("```\nx\n\t```\ny; z\n```\n\nProse; here.", 7),
                        ("> ```\n> x\n>\t```\n> Use a; b.", 4),
@@ -2922,10 +2927,10 @@ def selftest():
                        (">\t> ```\n>\t> x; y\n>\t> ```\n\nProse; here.", 5),
                        ("- Item\n  ```\n\t```\n\nProse; here.", 5)):
         findings, _ = lint(text)
-        assert [(f["rule"], f["line"]) for f in findings] == [("semicolon", line)], (text, findings)
+        _check([(f["rule"], f["line"]) for f in findings] == [("semicolon", line)], (text, findings))
     # a tab-indented fence stays in its list item
     findings, _ = lint("- Run the build and\n\t```\n\tmake\n\t```\n  check the log.")
-    assert findings == [], findings
+    _check(findings == [], findings)
     # a ">" line in an HTML block is text, not a quoted fence. A blank line ends a
     # block that starts with a tag, and a quoted fence after it is a fence.
     for text, lines in (("<div>\n> ```\n> Prose; here.\n> ```\n</div>", [3]),
@@ -2971,27 +2976,27 @@ def selftest():
                         ("<div>\n```\n\nProse; here.", [4]),
                         ("<DIV class=x>text\n> ```\n> Prose; here.\n> ```", [3])):
         findings, _ = lint(text)
-        assert [f["line"] for f in findings if f["rule"] == "semicolon"] == lines, (text, findings)
+        _check([f["line"] for f in findings if f["rule"] == "semicolon"] == lines, (text, findings))
     # a fence at column 0 ends a list item
     findings, _ = lint("- Do this and\n```\nx\n```\n  done")
-    assert [(f["rule"], f["line"]) for f in findings] == [("dangling-conjunction", 1)], findings
+    _check([(f["rule"], f["line"]) for f in findings] == [("dangling-conjunction", 1)], findings)
     # a quoted fence also ends on a line with fewer quote levels that is not blank
     for text, line in (("> ```\n> x\nProse; here.", 3), ("> > ```\n> x; y", 2)):
         findings, _ = lint(text)
-        assert [(f["rule"], f["line"]) for f in findings] == [("semicolon", line)], (text, findings)
+        _check([(f["rule"], f["line"]) for f in findings] == [("semicolon", line)], (text, findings))
     # a closing fence up to three columns deeper than the opening fence closes it
     findings, _ = lint("```\nx; y\n   ```\n\nProse; here.")
-    assert [(f["rule"], f["line"]) for f in findings] == [("semicolon", 5)], findings
+    _check([(f["rule"], f["line"]) for f in findings] == [("semicolon", 5)], findings)
     # a tilde fence opens with a backtick in its info string
     findings, _ = lint("~~~ a`b\nx; y\n~~~\n\nProse; here.")
-    assert [(f["rule"], f["line"]) for f in findings] == [("semicolon", 5)], findings
+    _check([(f["rule"], f["line"]) for f in findings] == [("semicolon", 5)], findings)
     # an alert marker after a fence in the same quote is text, as GitHub shows it
     body = " ".join(["word"] * 25) + "."
     findings, _ = lint(f"> ```\n> x\n> ```\n> [!NOTE]\n> {body}")
-    assert [f["rule"] for f in findings] == ["long-sentence"], findings
+    _check([f["rule"] for f in findings] == ["long-sentence"], findings)
     # a quoted fence after a list item does not join the item
     findings, _ = lint("- Do this and\n\n> ```\n> code\n> ```\n  done")
-    assert [f["rule"] for f in findings] == ["dangling-conjunction"], findings
+    _check([f["rule"] for f in findings] == ["dangling-conjunction"], findings)
     # all supported list markers, case variants, and trailing whitespace
     findings, _ = lint(
         "- Confirm the target and\n"
@@ -3001,65 +3006,65 @@ def selftest():
         "2) Stop the task OR"
     )
     dangling = [f for f in findings if f["rule"] == "dangling-conjunction"]
-    assert len(dangling) == 4, dangling
-    assert [f["line"] for f in dangling] == [1, 2, 4, 5], dangling
-    assert [f["col"] for f in dangling] == [1, 1, 1, 1], dangling
-    assert all(f["level"] == "advisory-free" for f in dangling), dangling
+    _check(len(dangling) == 4, dangling)
+    _check([f["line"] for f in dangling] == [1, 2, 4, 5], dangling)
+    _check([f["col"] for f in dangling] == [1, 1, 1, 1], dangling)
+    _check(all(f["level"] == "advisory-free" for f in dangling), dangling)
 
     # valid continuation lines and standalone four-space code are ignored
     findings, _ = lint("  - Confirm the target and\n    record the result.")
-    assert not any(f["rule"] == "dangling-conjunction" for f in findings)
+    _check(not any(f["rule"] == "dangling-conjunction" for f in findings))
     findings, _ = lint("- Confirm the target and\n\trecord the result.")
-    assert not any(f["rule"] == "dangling-conjunction" for f in findings), findings
+    _check(not any(f["rule"] == "dangling-conjunction" for f in findings), findings)
     findings, _ = lint("- Confirm the target\n  and")
     dangling = [f for f in findings if f["rule"] == "dangling-conjunction"]
-    assert len(dangling) == 1 and dangling[0]["line"] == 2, dangling
-    assert dangling[0]["col"] == 3, dangling
+    _check(len(dangling) == 1 and dangling[0]["line"] == 2, dangling)
+    _check(dangling[0]["col"] == 3, dangling)
     findings, _ = lint("    - code and")
-    assert not any(f["rule"] == "dangling-conjunction" for f in findings)
+    _check(not any(f["rule"] == "dangling-conjunction" for f in findings))
     findings, _ = lint("> - Confirm the target and\n> - Record the result or")
-    assert not any(f["rule"] == "dangling-conjunction" for f in findings)
+    _check(not any(f["rule"] == "dangling-conjunction" for f in findings))
     findings, _ = lint("- Do this and\n~~~\ncode and\n~~~")
     dangling = [f for f in findings if f["rule"] == "dangling-conjunction"]
-    assert len(dangling) == 1 and dangling[0]["line"] == 1, dangling
+    _check(len(dangling) == 1 and dangling[0]["line"] == 1, dangling)
     findings, _ = lint("```text\n- code and\n```")
-    assert not any(f["rule"] == "dangling-conjunction" for f in findings)
+    _check(not any(f["rule"] == "dangling-conjunction" for f in findings))
 
     # one- and three-space markers and ordered continuation width
     findings, _ = lint(" - Start the task and\n   record the result.")
-    assert not any(f["rule"] == "dangling-conjunction" for f in findings)
+    _check(not any(f["rule"] == "dangling-conjunction" for f in findings))
     findings, _ = lint("-  Start the task and\n   record the result.")
-    assert not any(f["rule"] == "dangling-conjunction" for f in findings)
+    _check(not any(f["rule"] == "dangling-conjunction" for f in findings))
     findings, _ = lint("-\tStart the task and")
-    assert not any(f["rule"] == "dangling-conjunction" for f in findings)
+    _check(not any(f["rule"] == "dangling-conjunction" for f in findings))
     findings, _ = lint("   - Start the task and", filename="fixture.md")
     dangling = [f for f in findings if f["rule"] == "dangling-conjunction"]
-    assert len(dangling) == 1 and dangling[0]["col"] == 4, dangling
-    assert dangling[0]["file"] == "fixture.md"
-    assert dangling[0]["match"].endswith("and")
-    assert "Complete the item" in dangling[0]["message"]
+    _check(len(dangling) == 1 and dangling[0]["col"] == 4, dangling)
+    _check(dangling[0]["file"] == "fixture.md")
+    _check(dangling[0]["match"].endswith("and"))
+    _check("Complete the item" in dangling[0]["message"])
     findings, _ = lint("100. Start the task and\n  unrelated text")
     dangling = [f for f in findings if f["rule"] == "dangling-conjunction"]
-    assert len(dangling) == 1, dangling
+    _check(len(dangling) == 1, dangling)
     findings, _ = lint("- Start the task and.\n- Stop the task or,")
-    assert not any(f["rule"] == "dangling-conjunction" for f in findings)
+    _check(not any(f["rule"] == "dangling-conjunction" for f in findings))
     findings, _ = lint("- Start the task and\n\n  record the result.")
-    assert not any(f["rule"] == "dangling-conjunction" for f in findings)
+    _check(not any(f["rule"] == "dangling-conjunction" for f in findings))
     findings, _ = lint("- Parent item and\n  - Nested item or")
     dangling = [f for f in findings if f["rule"] == "dangling-conjunction"]
-    assert [f["line"] for f in dangling] == [1, 2], dangling
+    _check([f["line"] for f in dangling] == [1, 2], dangling)
 
     # ordinary prose, inline code, and fenced code are ignored
     findings, _ = lint("The process may include steps and")
-    assert not any(f["rule"] == "dangling-conjunction" for f in findings)
+    _check(not any(f["rule"] == "dangling-conjunction" for f in findings))
     findings, _ = lint("- Use `and` as a label")
-    assert not any(f["rule"] == "dangling-conjunction" for f in findings)
+    _check(not any(f["rule"] == "dangling-conjunction" for f in findings))
     findings, _ = lint("- Combine `left` and `right`")
-    assert not any(f["rule"] == "dangling-conjunction" for f in findings), findings
+    _check(not any(f["rule"] == "dangling-conjunction" for f in findings), findings)
     findings, _ = lint("~~~\n- code and\n~~~")
-    assert not any(f["rule"] == "dangling-conjunction" for f in findings)
+    _check(not any(f["rule"] == "dangling-conjunction" for f in findings))
     findings, _ = lint(("word " * 30).strip() + ".")
-    assert any(f["rule"] == "long-sentence" for f in findings)
+    _check(any(f["rule"] == "long-sentence" for f in findings))
     # Markdown table syntax is layout, not prose. Each cell stays lintable.
     short_cell = " ".join(f"term{number}" for number in range(1, 25)) + "."
     for table in (
@@ -3070,8 +3075,8 @@ def selftest():
             "--- | ---\n"
             f"Clear | {short_cell}"):
         findings, words_total = lint(table)
-        assert not any(f["rule"] == "long-sentence" for f in findings), findings
-        assert words_total == 27, words_total
+        _check(not any(f["rule"] == "long-sentence" for f in findings), findings)
+        _check(words_total == 27, words_total)
     # GFM also accepts one-dash separators, one column, and ragged body rows.
     short_row = " ".join(f"term{number}" for number in range(1, 9))
     for table in (
@@ -3080,7 +3085,7 @@ def selftest():
             "| Label | Detail |\n| --- | --- |\n| x |\n"
             + f"| {short_row} | {short_row} | extra |\n" * 2):
         findings, _ = lint(table)
-        assert not any(f["rule"] == "long-sentence" for f in findings), (table, findings)
+        _check(not any(f["rule"] == "long-sentence" for f in findings), (table, findings))
     long_cell = " ".join(f"term{number}" for number in range(1, 27)) + "."
     findings, _ = lint(
         "| Label | Detail |\n"
@@ -3088,15 +3093,15 @@ def selftest():
         f"| Clear | {long_cell} |"
     )
     long_sentences = [f for f in findings if f["rule"] == "long-sentence"]
-    assert len(long_sentences) == 1, long_sentences
-    assert long_sentences[0]["match"] == "26 words", long_sentences
+    _check(len(long_sentences) == 1, long_sentences)
+    _check(long_sentences[0]["match"] == "26 words", long_sentences)
     # synonym rotation: second member flagged, first named as the keeper
     findings, _ = lint("Check the config file. Then verify the output. Verify twice.")
     rot = [f for f in findings if f["rule"] == "synonym-rotation"]
-    assert len(rot) == 1 and "'verify' and 'check'" in rot[0]["message"], rot
+    _check(len(rot) == 1 and "'verify' and 'check'" in rot[0]["message"], rot)
     # single consistent term: no flag
     findings, _ = lint("Check the config. Check the output.")
-    assert not any(f["rule"] == "synonym-rotation" for f in findings)
+    _check(not any(f["rule"] == "synonym-rotation" for f in findings))
     # the other regular forms of a verb count too: a dropped e, y to i, a doubled consonant
     for text, pair, word in (
             ("Remove the old logs. Then the script is deleting the cache.", "'delete' and 'remove'", "deleting"),
@@ -3107,27 +3112,27 @@ def selftest():
             ("Utilize the cache. Then the job is using the disk.", "'use' and 'utilize'", "using")):
         findings, _ = lint(text)
         rot = [f for f in findings if f["rule"] == "synonym-rotation"]
-        assert len(rot) == 1 and pair in rot[0]["message"] and rot[0]["match"] == word, (text, rot)
+        _check(len(rot) == 1 and pair in rot[0]["message"] and rot[0]["match"] == word, (text, rot))
     # three forms of one verb are one term; irregular forms ("shown") and the
     # noun "beginning" do not count, and w, x and y never double ("fixxed")
     for text in ("Check the file. The tool checked it. It is checking again.",
                  "Display the plot. It is shown below.",
                  "Start the service. Read the log from the beginning."):
         findings, _ = lint(text)
-        assert not any(f["rule"] == "synonym-rotation" for f in findings), (text, findings)
-    assert _word_re("fix").search("fixed") and not _word_re("fix").search("fixxed")
+        _check(not any(f["rule"] == "synonym-rotation" for f in findings), (text, findings))
+    _check(_word_re("fix").search("fixed") and not _word_re("fix").search("fixxed"))
     # a bare file name is not a verb
     findings, _ = lint(
         "Check the figure before you export it. Then run verify-geometry.py on the exported file.")
-    assert not any(f["rule"] == "synonym-rotation" for f in findings), findings
+    _check(not any(f["rule"] == "synonym-rotation" for f in findings), findings)
     findings, _ = lint("Check the figure. Then verify the exported file.")
-    assert any(f["rule"] == "synonym-rotation" for f in findings), findings
+    _check(any(f["rule"] == "synonym-rotation" for f in findings), findings)
     # character references and link targets are markup, not prose
     findings, _ = lint("Press Ctrl&nbsp;C to stop &rarr; &#8594; &#x2192; now. "
                        "See [the docs](https://x.io/a;b) or <https://x.io/a;b>.")
-    assert not any(f["rule"] == "semicolon" for f in findings), findings
+    _check(not any(f["rule"] == "semicolon" for f in findings), findings)
     findings, _ = lint('See [a](https://x.io/a;b "Title") and [b](<a b;c>) and [c](a(b;c)).')
-    assert not any(f["rule"] == "semicolon" for f in findings), findings
+    _check(not any(f["rule"] == "semicolon" for f in findings), findings)
     # a bare URL is a link on GitHub: its ";" and its words are no prose, and a
     # ";" after it is prose, because GitHub leaves it out of the link
     for text, rules in (("See https://x.io/a;b for it.", []),
@@ -3136,18 +3141,18 @@ def selftest():
                         ("See https://x.io/a; then go.", [("semicolon", 19)]),
                         ("---\ndescription: See https://x.io/a;b now.\n---\nText.", [])):
         findings, _ = lint(text)
-        assert [(f["rule"], f["col"]) for f in findings] == rules, (text, findings)
+        _check([(f["rule"], f["col"]) for f in findings] == rules, (text, findings))
     # a reference GitHub does not read as one, or that renders ";", is prose
     for text in ("We closed the Q&As; then we left.", "Use &unknownentity; here.",
                  "Read this&#59; then stop.", "Read this&#x3b; then stop.", "Read&semi; this."):
         findings, _ = lint(text)
-        assert [f["rule"] for f in findings] == ["semicolon"], (text, findings)
+        _check([f["rule"] for f in findings] == ["semicolon"], (text, findings))
     # text in parentheses that is no link destination is prose
     findings, _ = lint("Read [this](seamless; now).")
-    assert [f["rule"] for f in findings] == ["marketing-adjective", "semicolon"], findings
+    _check([f["rule"] for f in findings] == ["marketing-adjective", "semicolon"], findings)
     for text in ("See [a](b;c d).", "See [a](b(c;d).", "See [a](<b;c).", "See [a](b;c \"t\" x)."):
         findings, _ = lint(text)
-        assert [f["rule"] for f in findings] == ["semicolon"], (text, findings)
+        _check([f["rule"] for f in findings] == ["semicolon"], (text, findings))
     # the link can go on in the next lines of its paragraph, and it must close there
     for text, cols in (("See [docs](https://x.io/a;b\n).", []),
                        ("See [a](b;c \"multi\nline title\") now.", []),
@@ -3256,62 +3261,62 @@ def selftest():
                        ("x <? a> b; c ?> d", [(1, 10)]),
                        ("x <![CDATA[ a> b; c ]]> d", [(1, 17)])):
         findings, _ = lint(text)
-        assert [(f["line"], f["col"]) for f in findings if f["rule"] == "semicolon"] == cols, (text, findings)
+        _check([(f["line"], f["col"]) for f in findings if f["rule"] == "semicolon"] == cols, (text, findings))
     findings, _ = lint("Press [stop](https://x.io); then wait. Use & ; here.")
-    assert [f["col"] for f in findings if f["rule"] == "semicolon"] == [27, 46], findings
+    _check([f["col"] for f in findings if f["rule"] == "semicolon"] == [27, 46], findings)
     # an indented code block is code, also in a quote and under a list item
     def semicolon_lines(text):
         return [f["line"] for f in lint(text)[0] if f["rule"] == "semicolon"]
-    assert semicolon_lines("Intro text.\n\n    x = 1; y = 2\n\tz; w") == []
-    assert semicolon_lines("> Intro.\n>\n>     x = 1; y = 2") == []
-    assert semicolon_lines("- Item.\n\n      x = 1; y = 2") == []
+    _check(semicolon_lines("Intro text.\n\n    x = 1; y = 2\n\tz; w") == [])
+    _check(semicolon_lines("> Intro.\n>\n>     x = 1; y = 2") == [])
+    _check(semicolon_lines("- Item.\n\n      x = 1; y = 2") == [])
     # it cannot interrupt a paragraph, and a list item's own indent is prose
-    assert semicolon_lines("Intro text\n    goes on; here.") == [2]
-    assert semicolon_lines("- Item.\n\n    More; text.") == [3]
-    assert semicolon_lines("1. Item.\n\n   - Sub.\n\n     More; text.") == [5]
+    _check(semicolon_lines("Intro text\n    goes on; here.") == [2])
+    _check(semicolon_lines("- Item.\n\n    More; text.") == [3])
+    _check(semicolon_lines("1. Item.\n\n   - Sub.\n\n     More; text.") == [5])
     # the list ends at a line with less indent
-    assert semicolon_lines("- Item.\n\nText.\n\n    x; y") == []
+    _check(semicolon_lines("- Item.\n\nText.\n\n    x; y") == [])
     # a list item that follows a text line, or a nested item in a tight list, still
     # sets the content indent, so its indented continuation paragraph is prose
-    assert semicolon_lines("Steps to follow:\n- Open the file.\n\n    Then save it; close it.\n") == [4]
-    assert semicolon_lines("- Open the file.\n  - Pick a row.\n\n      Then save it; close it.\n") == [4]
-    assert semicolon_lines("- Item\ncontinued\n\n    More; text.") == [4]
-    assert semicolon_lines("Intro text.\n\n    x = 1; y = 2\n") == []
-    assert semicolon_lines("Steps:\n- Open the file.\n\n      x = 1; y = 2\n") == []
+    _check(semicolon_lines("Steps to follow:\n- Open the file.\n\n    Then save it; close it.\n") == [4])
+    _check(semicolon_lines("- Open the file.\n  - Pick a row.\n\n      Then save it; close it.\n") == [4])
+    _check(semicolon_lines("- Item\ncontinued\n\n    More; text.") == [4])
+    _check(semicolon_lines("Intro text.\n\n    x = 1; y = 2\n") == [])
+    _check(semicolon_lines("Steps:\n- Open the file.\n\n      x = 1; y = 2\n") == [])
     # in a paragraph, only a bullet or "1." with text starts a list, so its indent
     # does not apply after "2." or an empty bullet
-    assert semicolon_lines("Intro\n2. item\n\n    x = 1; y = 2") == []
-    assert semicolon_lines("Intro\n*\n\n    x = 1; y = 2") == []
-    assert semicolon_lines("Intro\n1. item\n\n    Then save it; close it.") == [4]
+    _check(semicolon_lines("Intro\n2. item\n\n    x = 1; y = 2") == [])
+    _check(semicolon_lines("Intro\n*\n\n    x = 1; y = 2") == [])
+    _check(semicolon_lines("Intro\n1. item\n\n    Then save it; close it.") == [4])
     # after a quote, any number starts a list; a thematic break and a number of ten
     # digits start none, and a very long number does not stop the run
-    assert semicolon_lines("> Intro\n2. item\n\n    Then save it; close it.") == [4]
-    assert semicolon_lines("Intro text.\n* * *\n    x = 1; y = 2") == []
-    assert semicolon_lines("Text\n* * *\n\n    x = 1; y = 2") == []
-    assert semicolon_lines("* * *\n  cont; `\n2. it; `") == [2]
-    assert semicolon_lines("1234567890. item\n\n    x = 1; y = 2") == []
-    assert semicolon_lines("Intro\n" + "1" * 5000 + ". digits; here.") == [2]
+    _check(semicolon_lines("> Intro\n2. item\n\n    Then save it; close it.") == [4])
+    _check(semicolon_lines("Intro text.\n* * *\n    x = 1; y = 2") == [])
+    _check(semicolon_lines("Text\n* * *\n\n    x = 1; y = 2") == [])
+    _check(semicolon_lines("* * *\n  cont; `\n2. it; `") == [2])
+    _check(semicolon_lines("1234567890. item\n\n    x = 1; y = 2") == [])
+    _check(semicolon_lines("Intro\n" + "1" * 5000 + ". digits; here.") == [2])
     # a lazy line keeps the nested item open, so its paragraph after a blank line is prose
-    assert semicolon_lines("- outer\n  - nested\n  outer again\n\n      Save it; close it.") == [5]
+    _check(semicolon_lines("- outer\n  - nested\n  outer again\n\n      Save it; close it.") == [5])
     # a code span may wrap across lines of one paragraph
-    assert semicolon_lines("Run `a;\nb; c` now; then") == [2]
-    assert semicolon_lines("Run ``a`;\nb;`` now.") == []
+    _check(semicolon_lines("Run `a;\nb; c` now; then") == [2])
+    _check(semicolon_lines("Run ``a`;\nb;`` now.") == [])
     # a run that nothing closes in the paragraph is literal text
-    assert semicolon_lines("A ` mark; here.\n\nAnd ` there; too.") == [1, 3]
+    _check(semicolon_lines("A ` mark; here.\n\nAnd ` there; too.") == [1, 3])
     # a code span never crosses a block boundary: a new list item, a heading,
     # a fence, a quote-only line, or a change of quote depth
-    assert semicolon_lines("- Press the ` key; it opens.\n- Run `x` now.\n") == [1]
-    assert semicolon_lines("Press the ` key; it opens.\n# Run `x` now\n") == [1]
-    assert semicolon_lines("Type ` to start; then stop.\n```\ncode\n```\nThe ` mark ends it.\n") == [1]
-    assert semicolon_lines("> A ` mark; here.\n>\n> And ` there; too.\n") == [1, 3]
-    assert semicolon_lines("# Title ` x\nText; with ` more\n") == [2]
-    assert semicolon_lines("A ` mark; here.\n---\nAnd ` there; too.") == [1, 3]
-    assert semicolon_lines("> A ` mark; here.\n> > And ` there; too.") == [1, 2]
+    _check(semicolon_lines("- Press the ` key; it opens.\n- Run `x` now.\n") == [1])
+    _check(semicolon_lines("Press the ` key; it opens.\n# Run `x` now\n") == [1])
+    _check(semicolon_lines("Type ` to start; then stop.\n```\ncode\n```\nThe ` mark ends it.\n") == [1])
+    _check(semicolon_lines("> A ` mark; here.\n>\n> And ` there; too.\n") == [1, 3])
+    _check(semicolon_lines("# Title ` x\nText; with ` more\n") == [2])
+    _check(semicolon_lines("A ` mark; here.\n---\nAnd ` there; too.") == [1, 3])
+    _check(semicolon_lines("> A ` mark; here.\n> > And ` there; too.") == [1, 2])
     # a span still wraps inside a list item and a quote, also with a double run
-    assert semicolon_lines("Run `a;\nb` now.\n") == []
-    assert semicolon_lines("- Run `a;\n  b` now.\n") == []
-    assert semicolon_lines("> Run `a;\n> b` now.\n") == []
-    assert semicolon_lines("Run ``a`;\nb;`` now.\n- Next `x;` y.") == []
+    _check(semicolon_lines("Run `a;\nb` now.\n") == [])
+    _check(semicolon_lines("- Run `a;\n  b` now.\n") == [])
+    _check(semicolon_lines("> Run `a;\n> b` now.\n") == [])
+    _check(semicolon_lines("Run ``a`;\nb;`` now.\n- Next `x;` y.") == [])
     # a line ends a span only where it ends the paragraph: "#" with no space is text,
     # a lazy line with fewer ">" continues the quote, "2." cannot start a list in a
     # paragraph, and inline HTML is text
@@ -3320,65 +3325,65 @@ def selftest():
                  "Run `code;\n#hashtag continued` text; here.",
                  "Run `code;\n<span>continued` text; here.",
                  "> > Run `code;\n> lazy\n> > continued` text; here."):
-        assert semicolon_lines(text) == [text.count("\n") + 1], text
+        _check(semicolon_lines(text) == [text.count("\n") + 1], text)
     # a next item of the open list, a setext underline, and an HTML block end the span
-    assert semicolon_lines("1. Run `a;\n2. b` now; x") == [1, 2]
-    assert semicolon_lines("Run `a;\n===\nb` now; x") == [1, 3]
-    assert semicolon_lines("Run `a;\n<div>\n\nb` now; x") == [1, 4]
-    assert semicolon_lines("Run `a;\n<div>\nb` now; x") == [1, 3]
-    assert semicolon_lines("# Run `a;\nb` x;") == [1, 2]
+    _check(semicolon_lines("1. Run `a;\n2. b` now; x") == [1, 2])
+    _check(semicolon_lines("Run `a;\n===\nb` now; x") == [1, 3])
+    _check(semicolon_lines("Run `a;\n<div>\n\nb` now; x") == [1, 4])
+    _check(semicolon_lines("Run `a;\n<div>\nb` now; x") == [1, 3])
+    _check(semicolon_lines("# Run `a;\nb` x;") == [1, 2])
     # a lazy underline, a fence or an item that is indented code, and a tab after ">"
-    assert semicolon_lines("> Run `a;\n===\nb` x;") == [3]
-    assert semicolon_lines("- Run `a;\n===\nb` now; x") == [3]
-    assert semicolon_lines("1. Press the ` key; it opens.\n===\nUse `x` here.") == []
-    assert semicolon_lines("- item; `\n===\ntext; `") == [1]
+    _check(semicolon_lines("> Run `a;\n===\nb` x;") == [3])
+    _check(semicolon_lines("- Run `a;\n===\nb` now; x") == [3])
+    _check(semicolon_lines("1. Press the ` key; it opens.\n===\nUse `x` here.") == [])
+    _check(semicolon_lines("- item; `\n===\ntext; `") == [1])
     # a thematic break is no lazy line: it ends the item, so deeper text after it is code
-    assert semicolon_lines("- Item; here.\n* * *\n    x = 1; y = 2") == [1]
+    _check(semicolon_lines("- Item; here.\n* * *\n    x = 1; y = 2") == [1])
     # the indented ``` is paragraph text, so the span ends at "b`" and "x;" is prose (as on GitHub)
-    assert semicolon_lines("Run `a;\n    ```\nb` x;") == [3]
-    assert semicolon_lines("Run `a;\n    - b` x;") == [2]
-    assert semicolon_lines("> Run `a;\n>\t- b` x;") == [1, 2]
+    _check(semicolon_lines("Run `a;\n    ```\nb` x;") == [3])
+    _check(semicolon_lines("Run `a;\n    - b` x;") == [2])
+    _check(semicolon_lines("> Run `a;\n>\t- b` x;") == [1, 2])
     # any list item after a quote ends the quote: it is no lazy line
-    assert semicolon_lines("> Press the ` key; it opens.\n2. Run `x` now; then stop.") == [1, 2]
-    assert semicolon_lines("> Run `a;\n*\nb` x;") == [1, 3]
-    assert semicolon_lines("> Quote text.\n- Press the ` key; it opens.\n> Run `x` now.") == [2]
-    assert semicolon_lines("> > t w1; `\n> - q w2; `\n> > t w3; `") == [1, 2, 3]
+    _check(semicolon_lines("> Press the ` key; it opens.\n2. Run `x` now; then stop.") == [1, 2])
+    _check(semicolon_lines("> Run `a;\n*\nb` x;") == [1, 3])
+    _check(semicolon_lines("> Quote text.\n- Press the ` key; it opens.\n> Run `x` now.") == [2])
+    _check(semicolon_lines("> > t w1; `\n> - q w2; `\n> > t w3; `") == [1, 2, 3])
     # each paragraph gets its own run index; a span in a quote uses the quote depth
-    assert semicolon_lines("Run `a;\nb` x\n\nRun `c;\nd` y") == []
-    assert semicolon_lines("> Run `a\n> b; c` now") == []
+    _check(semicolon_lines("Run `a;\nb` x\n\nRun `c;\nd` y") == [])
+    _check(semicolon_lines("> Run `a\n> b; c` now") == [])
     # one scan of the paragraph finds the last line of each run length
-    assert _paragraph_runs(["x ` y", "a `` b ` c", "", "e ` f"], 0, 0, 0) == (2, {1: 1, 2: 1})
-    assert _mask_code_spans("a ` b;", 0, lambda run: False) == ("a ` b;", 0)
-    assert _mask_code_spans("a ` b;", 0, lambda run: run == 1) == ("a     ", 1)
+    _check(_paragraph_runs(["x ` y", "a `` b ` c", "", "e ` f"], 0, 0, 0) == (2, {1: 1, 2: 1}))
+    _check(_mask_code_spans("a ` b;", 0, lambda run: False) == ("a ` b;", 0))
+    _check(_mask_code_spans("a ` b;", 0, lambda run: run == 1) == ("a     ", 1))
     # per-file labels
     findings, _ = lint("a; b", filename="x.md")
-    assert findings[0]["file"] == "x.md"
+    _check(findings[0]["file"] == "x.md")
     # inline code is masked, not deleted, so columns match the source
     findings, _ = lint("Run `make all` then spin up the node.")
     phrasal = [f for f in findings if f["rule"] == "phrasal-verb"]
-    assert len(phrasal) == 1 and phrasal[0]["col"] == 21, phrasal
+    _check(len(phrasal) == 1 and phrasal[0]["col"] == 21, phrasal)
     # a sentence ends after closing quotes and brackets
     twenty = " ".join(["word"] * 20)
     findings, _ = lint(f'He asked "{twenty}?" Then {twenty} ended. (It {twenty}.) Next.')
-    assert not any(f["rule"] == "long-sentence" for f in findings), findings
+    _check(not any(f["rule"] == "long-sentence" for f in findings), findings)
     # abbreviations do not end a sentence
     findings, _ = lint(f"Use a tool, e.g. the {twenty} linter here now.")
-    assert any(f["rule"] == "long-sentence" for f in findings), findings
+    _check(any(f["rule"] == "long-sentence" for f in findings), findings)
     findings, _ = lint(f"Compare A vs. B in the {twenty} test.")
-    assert any(f["rule"] == "long-sentence" for f in findings), findings
+    _check(any(f["rule"] == "long-sentence" for f in findings), findings)
     # a sentence wrapped across lines is counted once, at its start
     findings, _ = lint(f"Intro text here.\nThe {twenty}\nwrapped tail words go here.")
     long_sentences = [f for f in findings if f["rule"] == "long-sentence"]
-    assert len(long_sentences) == 1, long_sentences
-    assert (long_sentences[0]["line"], long_sentences[0]["col"]) == (2, 1), long_sentences
+    _check(len(long_sentences) == 1, long_sentences)
+    _check((long_sentences[0]["line"], long_sentences[0]["col"]) == (2, 1), long_sentences)
     findings, _ = lint(f"- Item {twenty}\n  continued in the same item.")
-    assert any(f["rule"] == "long-sentence" for f in findings), findings
+    _check(any(f["rule"] == "long-sentence" for f in findings), findings)
     # leading front matter is skipped except its description; line numbers after it stay true
     findings, words_total = lint(f"---\nname: x\ndescription: {twenty} {twenty}.\n"
                                  "tags:\n  - a and\n---\nThe job is robust.")
-    assert [(f["line"], f["rule"]) for f in findings] == [
-        (3, "long-sentence"), (7, "marketing-adjective")], findings
-    assert words_total == 44, words_total
+    _check([(f["line"], f["rule"]) for f in findings] == [
+        (3, "long-sentence"), (7, "marketing-adjective")], findings)
+    _check(words_total == 44, words_total)
     # the description is one paragraph, in a quoted, plain or block scalar
     for text, expected in (
             ("---\nname: x\ndescription: Applies to `thor/` only; the rules are in a file.\n---\n\nText.\n",
@@ -3425,60 +3430,60 @@ def selftest():
             ("---\n$schema: robust; y\n---\n", []),
             ("---\nrésumé: a; b\n---\n", [])):
         findings, _ = lint(text)
-        assert [(f["line"], f["col"], f["rule"]) for f in findings] == expected, (text, findings)
+        _check([(f["line"], f["col"], f["rule"]) for f in findings] == expected, (text, findings))
     # a block that is not YAML is Markdown: thematic breaks around prose
     findings, _ = lint("---\n# Instructions\n\nStart; stop.\n\n- First.\n\n---\n")
-    assert [(f["line"], f["rule"]) for f in findings] == [(4, "semicolon")], findings
+    _check([(f["line"], f["rule"]) for f in findings] == [(4, "semicolon")], findings)
     findings, _ = lint("---\nStart; stop.\n---\n")
-    assert [(f["line"], f["rule"]) for f in findings] == [(2, "semicolon")], findings
+    _check([(f["line"], f["rule"]) for f in findings] == [(2, "semicolon")], findings)
     # a plain key with a space reads as prose, as in "Step 1: run it"
     findings, _ = lint("---\nStep 1: run it; then: stop.\n---\n")
-    assert [(f["line"], f["rule"]) for f in findings] == [(2, "semicolon")], findings
+    _check([(f["line"], f["rule"]) for f in findings] == [(2, "semicolon")], findings)
     # a block of comments only is Markdown: a heading between thematic breaks
     findings, _ = lint("---\n# Note\n---\n\nText; here.\n")
-    assert [(f["line"], f["rule"]) for f in findings] == [(5, "semicolon")], findings
+    _check([(f["line"], f["rule"]) for f in findings] == [(5, "semicolon")], findings)
     # a later --- pair is a thematic break, not front matter
     findings, _ = lint(f"Intro.\n\n---\n{twenty} {twenty}.\n---")
-    assert any(f["rule"] == "long-sentence" for f in findings), findings
+    _check(any(f["rule"] == "long-sentence" for f in findings), findings)
     # blank lines, headings, rules, list items, and quotes end a prose block
     for sep in ("\n\n", "\n# Heading\n", "\n---\n", "\n- ", "\n> "):
         findings, _ = lint(f"First {twenty} line{sep}Second {twenty} line.")
-        assert not any(f["rule"] == "long-sentence" for f in findings), (sep, findings)
+        _check(not any(f["rule"] == "long-sentence" for f in findings), (sep, findings))
     # a GitHub alert marker on the first line of a quote is not a word of the body
     body = " ".join(["word"] * 25) + "."
     for alert in ("> [!NOTE]", "> [!tip]", ">[!Warning]", ">  [!CAUTION]  "):
         findings, _ = lint(f"{alert}\n> {body}")
-        assert not any(f["rule"] == "long-sentence" for f in findings), (alert, findings)
+        _check(not any(f["rule"] == "long-sentence" for f in findings), (alert, findings))
     for text in (f"Text.\n\n> [!NOTE]\n> {body}", f"> Text.\n~~~\ncode\n~~~\n> [!NOTE]\n> {body}"):
         findings, _ = lint(text)
-        assert not any(f["rule"] == "long-sentence" for f in findings), (text, findings)
+        _check(not any(f["rule"] == "long-sentence" for f in findings), (text, findings))
     # Inside HTML containers the marker is text: marker plus body is 26 words.
     for opening, closing in (("<details>", "</details>"),
                              ('<DIV class="note">', "</DIV>"),
                              ("<section><details>", "</details></section>")):
         findings, _ = lint(f"{opening}\n\n> [!NOTE]\n> {body}\n\n{closing}")
         long_sentences = [f for f in findings if f["rule"] == "long-sentence"]
-        assert [f["match"] for f in long_sentences] == ["26 words"], (opening, findings)
+        _check([f["match"] for f in long_sentences] == ["26 words"], (opening, findings))
         findings, _ = lint(f"{opening}\n{closing}\n\n> [!NOTE]\n> {body}")
-        assert not any(f["rule"] == "long-sentence" for f in findings), (opening, findings)
+        _check(not any(f["rule"] == "long-sentence" for f in findings), (opening, findings))
     findings, _ = lint(f"> [!NOTE]\n> {body}")
-    assert not any(f["rule"] == "long-sentence" for f in findings), findings
+    _check(not any(f["rule"] == "long-sentence" for f in findings), findings)
     # An inner close or a fenced closing tag must not close the outer container.
     for content in ("<details>\n<div>\n</div>",
                     "<details>\n\n~~~\n</details>\n~~~"):
         findings, _ = lint(f"{content}\n\n> [!NOTE]\n> {body}\n\n</details>")
         long_sentences = [f for f in findings if f["rule"] == "long-sentence"]
-        assert [f["match"] for f in long_sentences] == ["26 words"], (content, findings)
+        _check([f["match"] for f in long_sentences] == ["26 words"], (content, findings))
     # Directly after <details>, ~~~ is HTML text, not a fence. So the </details> line after
     # it closes the container, and the alert after it is outside, as GitHub shows it.
     findings, _ = lint(f"<details>\n~~~\n</details>\n~~~\n\n> [!NOTE]\n> {body}\n\n</details>")
-    assert not any(f["rule"] == "long-sentence" for f in findings), findings
+    _check(not any(f["rule"] == "long-sentence" for f in findings), findings)
     # Fenced, commented, inline, void, and self-closing tags do not open containers.
     for content in ("```html\n<details>\n```", "<!-- <details> -->",
                     "<span>Text.</span>", "<hr>", "<div />",
                     "<details></details>", "</details>"):
         findings, _ = lint(f"{content}\n\n> [!NOTE]\n> {body}")
-        assert not any(f["rule"] == "long-sentence" for f in findings), (content, findings)
+        _check(not any(f["rule"] == "long-sentence" for f in findings), (content, findings))
     # GitHub shows these markers as text, so they stay words. GitHub shows the
     # last two as alerts, but no blank line or fence proves that a quote starts.
     for text in (f"> [!FOO]\n> {body}", f"> [!NOTE] {body}", f"> Intro.\n> [!NOTE]\n> {body}",
@@ -3487,14 +3492,14 @@ def selftest():
                  f"Text.\n> [!NOTE]\n> {body}", f"   > [!NOTE]\n   > {body}"):
         findings, _ = lint(text)
         long_sentences = [f for f in findings if f["rule"] == "long-sentence"]
-        assert [f["match"] for f in long_sentences] == ["26 words"], (text, long_sentences)
+        _check([f["match"] for f in long_sentences] == ["26 words"], (text, long_sentences))
     # a bold or italic lead sentence ends at its closing emphasis marker
     findings, _ = lint(f"**Lead.** The {twenty} more words here now.")
-    assert not any(f["rule"] == "long-sentence" for f in findings), findings
+    _check(not any(f["rule"] == "long-sentence" for f in findings), findings)
     findings, _ = lint(f"_Note._ The {twenty} more words here now.")
-    assert not any(f["rule"] == "long-sentence" for f in findings), findings
+    _check(not any(f["rule"] == "long-sentence" for f in findings), findings)
     findings, _ = lint(f"See **e.g.** the {twenty} linter here now.")
-    assert any(f["rule"] == "long-sentence" for f in findings), findings
+    _check(any(f["rule"] == "long-sentence" for f in findings), findings)
     # the closing marker ends the sentence also when the run opens before a code
     # span, in an earlier sentence, or after punctuation, when runs nest, when the
     # rule of 3 skips a run in between, and after an escaped marker; an entity or a
@@ -3515,7 +3520,7 @@ def selftest():
                  "Open www.my\\_site.com/*draft now.*",
                  "~~*Old `~~` rule.*", "See ~~~*old~~~ now.*"):
         findings, _ = lint(f"{lead} The {twenty} more words here now.")
-        assert not any(f["rule"] == "long-sentence" for f in findings), (lead, findings)
+        _check(not any(f["rule"] == "long-sentence" for f in findings), (lead, findings))
     # GitHub reads the emphasis of a paragraph as a whole: a lazy line after a
     # quote line and a list marker that starts no item are in the paragraph,
     # and a tag or a comment can go on in the next line; after a list item that
@@ -3533,18 +3538,18 @@ def selftest():
                  "- a\n  - b\n\n  *see\n    # c*Read the guide now.*",
                  "- a\n  - b\n\n  c\n\n  > *see\n> b*Read the guide now.*"):
         findings, _ = lint(f"{lead} The {twenty} more words here now.")
-        assert not any(f["rule"] == "long-sentence" for f in findings), (lead, findings)
+        _check(not any(f["rule"] == "long-sentence" for f in findings), (lead, findings))
     # the description in the front matter is one paragraph, also for a tag or a
     # comment that goes on in the next line
     for lead in ("_Read <span\n  title=\"a_\">the guide</span> now._", "_Read the guide <!-- a\n  b_ --> now._"):
         findings, _ = lint(f"---\ndescription: |\n  {lead} The {twenty} more words here now.\n---\n")
-        assert not any(f["rule"] == "long-sentence" for f in findings), (lead, findings)
+        _check(not any(f["rule"] == "long-sentence" for f in findings), (lead, findings))
     # a run after the stop that opens emphasis ends the sentence too, and one that
     # closes it with a marker left over
     for text in (f"It ran.*) The {twenty} more words* here now.",
                  f"*The {twenty} words end?** Then go on."):
         findings, _ = lint(text)
-        assert not any(f["rule"] == "long-sentence" for f in findings), (text, findings)
+        _check(not any(f["rule"] == "long-sentence" for f in findings), (text, findings))
     # a "*" or "_" that emphasis does not use is no sentence end: a glob, a closed
     # run, a word, a link, a run after a link or a strikethrough that closed its
     # opener (a link leaves out a ")" with no "(", a character reference and the
@@ -3582,7 +3587,7 @@ def selftest():
                  f"__a._, b_, end._ then the {twenty} words go on."):
         findings, _ = lint(text)
         long_sentences = [f for f in findings if f["rule"] == "long-sentence"]
-        assert len(long_sentences) == 1, (text, long_sentences)
+        _check(len(long_sentences) == 1, (text, long_sentences))
     # a paragraph ends at a blank line, also in a quote and after a list item
     # that holds an HTML block, and a table cell is a paragraph, also the last
     # one before a line that GitHub reads as a row; a tag at the end of the
@@ -3606,23 +3611,23 @@ def selftest():
                  f"- See the {twenty} file.* then\n      <div> words go on."):
         findings, _ = lint(text)
         long_sentences = [f for f in findings if f["rule"] == "long-sentence"]
-        assert len(long_sentences) == 1, (text, long_sentences)
+        _check(len(long_sentences) == 1, (text, long_sentences))
     # many open runs and many closers that find no opener stay linear
     findings, _ = lint("*a " * 30000 + "c_ " * 30000 + "end.*")
-    assert [f["match"] for f in findings if f["rule"] == "long-sentence"] == ["60001 words"], findings
+    _check([f["match"] for f in findings if f["rule"] == "long-sentence"] == ["60001 words"], findings)
     # a dotted abbreviation ends a sentence before a capitalized word
     findings, _ = lint(f"The team shipped it in the U.S. Then {twenty} today.")
-    assert not any(f["rule"] == "long-sentence" for f in findings), findings
+    _check(not any(f["rule"] == "long-sentence" for f in findings), findings)
     # nested list items, quoted list items, and HTML lines end a prose block
     for text in (f"- First item\n    - First {twenty} line\n      - Second {twenty} line",
                  f"> - First {twenty} line\n> - Second {twenty} line",
                  f"<!-- First {twenty} line -->\nSecond {twenty} line.",
                  f"> First {twenty} line.\n>\n> Second {twenty} line."):
         findings, _ = lint(text)
-        assert not any(f["rule"] == "long-sentence" for f in findings), (text, findings)
+        _check(not any(f["rule"] == "long-sentence" for f in findings), (text, findings))
     # a blockquote prefix is not a word in a wrapped quoted sentence
     findings, _ = lint("> " + "\n> ".join(["word word word word word"] * 5) + ".")
-    assert not any(f["rule"] == "long-sentence" for f in findings), findings
+    _check(not any(f["rule"] == "long-sentence" for f in findings), findings)
     # a lazy continuation line, with no ">" , stays in the quoted sentence
     lazy_quote = ("The agent reads each line of the log file from the local disk "
                   "into a buffer and writes the words to the output in one order.")
@@ -3630,37 +3635,37 @@ def selftest():
                  "> " + lazy_quote.replace(" disk ", " disk\n> ")):
         findings, _ = lint(text)
         long_sentences = [f for f in findings if f["rule"] == "long-sentence"]
-        assert [f["match"] for f in long_sentences] == ["26 words"], (text, findings)
+        _check([f["match"] for f in long_sentences] == ["26 words"], (text, findings))
     # a list marker is not a word either, in every marker style
     twenty_five = " ".join(f"term{number}" for number in range(1, 26)) + "."
     for marker in ("-", "*", "+", "1.", "1)", "  -", "> -"):
         findings, _ = lint(f"{marker} {twenty_five}")
-        assert not any(f["rule"] == "long-sentence" for f in findings), (marker, findings)
+        _check(not any(f["rule"] == "long-sentence" for f in findings), (marker, findings))
     findings, _ = lint(f"- term0 {twenty_five}")
     long_sentences = [f for f in findings if f["rule"] == "long-sentence"]
-    assert [(f["match"], f["col"]) for f in long_sentences] == [("26 words", 3)], long_sentences
+    _check([(f["match"], f["col"]) for f in long_sentences] == [("26 words", 3)], long_sentences)
     # a code span at the line start does not turn the next token into a list marker
     findings, _ = lint(f"`label` 1) {twenty_five}")
     long_sentences = [f for f in findings if f["rule"] == "long-sentence"]
-    assert [f["match"] for f in long_sentences] == ["26 words"], long_sentences
+    _check([f["match"] for f in long_sentences] == ["26 words"], long_sentences)
     # bare punctuation is not a word: code-span separators and spaced dashes
     for separator in (", ", " ", " / "):
         names = separator.join(f"`a{number}`" for number in range(30))
         findings, _ = lint(f"The adapters are {names}.")
-        assert not any(f["rule"] == "long-sentence" for f in findings), (separator, findings)
+        _check(not any(f["rule"] == "long-sentence" for f in findings), (separator, findings))
     findings, _ = lint(" ".join(f"term{number}" for number in range(1, 25)) + " — term25.")
-    assert not any(f["rule"] == "long-sentence" for f in findings), findings
+    _check(not any(f["rule"] == "long-sentence" for f in findings), findings)
     findings, _ = lint(f"Use `make` — {twenty_five}")
     long_sentences = [f for f in findings if f["rule"] == "long-sentence"]
-    assert [f["match"] for f in long_sentences] == ["26 words"], long_sentences
+    _check([f["match"] for f in long_sentences] == ["26 words"], long_sentences)
     # a long block stays linear: one short sentence per line, no blank lines
     findings, _ = lint("The agent read the log.\n" * 20000)
-    assert not any(f["rule"] == "long-sentence" for f in findings)
+    _check(not any(f["rule"] == "long-sentence" for f in findings))
     # a long line with many code spans, and many links that go on in the next line, stay linear
     findings, _ = lint("`x` " * 60000 + "c; d.")
-    assert [(f["rule"], f["col"]) for f in findings] == [("semicolon", 240002)], findings
+    _check([(f["rule"], f["col"]) for f in findings] == [("semicolon", 240002)], findings)
     findings, _ = lint("[a](x;y\n)\n" * 5000)
-    assert not any(f["rule"] == "semicolon" for f in findings), findings
+    _check(not any(f["rule"] == "semicolon" for f in findings), findings)
     # flags may appear between file paths
     with tempfile.TemporaryDirectory() as tmp:
         paths = [os.path.join(tmp, name) for name in ("a.md", "b.md")]
@@ -3669,16 +3674,16 @@ def selftest():
                 fh.write("Short line here.\n")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            assert main([paths[0], "--json", paths[1]]) == 0
-        assert json.loads(out.getvalue())["words"] == 6, out.getvalue()
+            _check(main([paths[0], "--json", paths[1]]) == 0)
+        _check(json.loads(out.getvalue())["words"] == 6, out.getvalue())
         # repeated --disable flags add up instead of replacing each other
         with open(paths[0], "w", encoding="utf-8") as fh:
             fh.write("a; b. " + " ".join(["word"] * 30) + ".\n")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            assert main([paths[0], "--json", "--disable", "semicolon",
-                         "--disable", "long-sentence"]) == 0
-        assert json.loads(out.getvalue())["count"] == 0, out.getvalue()
+            _check(main([paths[0], "--json", "--disable", "semicolon",
+                         "--disable", "long-sentence"]) == 0)
+        _check(json.loads(out.getvalue())["count"] == 0, out.getvalue())
         # a file that is not valid UTF-8 is unreadable: exit 2, no traceback
         bad_path = os.path.join(tmp, "bad.md")
         with open(bad_path, "wb") as fh:
@@ -3688,11 +3693,11 @@ def selftest():
             with contextlib.redirect_stderr(err):
                 main([bad_path])
         except SystemExit as e:
-            assert e.code == 2, e.code
+            _check(e.code == 2, e.code)
         else:
             raise AssertionError("invalid utf-8")
         message = err.getvalue()
-        assert "bad.md" in message and "Traceback" not in message, message
+        _check("bad.md" in message and "Traceback" not in message, message)
     # command-line parsing rejects typos and bad values
     for bad in (["--basline", "3"], ["--baseline"], ["--baseline", "x"],
                 ["--baseline", "-1"], ["--disable", "passive"], ["--base", "3"]):
@@ -3700,23 +3705,23 @@ def selftest():
             with contextlib.redirect_stderr(io.StringIO()):
                 main(bad)
         except SystemExit as e:
-            assert e.code == 2, (bad, e.code)
+            _check(e.code == 2, (bad, e.code))
         else:
             raise AssertionError(bad)
-    assert _rule_list("passive-voice,present-perfect") == {"passive-voice", "present-perfect"}
+    _check(_rule_list("passive-voice,present-perfect") == {"passive-voice", "present-perfect"})
     # an HTML block in a block quote holds text, and it ends with its quote
     findings, _ = lint("> <div>\n> ```\n> This is prose; keep it.\n> ```\n> </div>")
-    assert [(f["rule"], f["line"]) for f in findings] == [("semicolon", 3)], findings
+    _check([(f["rule"], f["line"]) for f in findings] == [("semicolon", 3)], findings)
     findings, _ = lint("> <div>\n\n```\nx; y\n```\n\nProse; here.")
-    assert [(f["rule"], f["line"]) for f in findings] == [("semicolon", 7)], findings
+    _check([(f["rule"], f["line"]) for f in findings] == [("semicolon", 7)], findings)
     # a ">" line in an open HTML block is its text, not a quote end
     findings, _ = lint("<div>\n> Note.\n>\n> ```\n> a; b\n> ```\n</div>")
-    assert [(f["rule"], f["line"]) for f in findings] == [("semicolon", 5)], findings
+    _check([(f["rule"], f["line"]) for f in findings] == [("semicolon", 5)], findings)
     findings, _ = lint("<div>\n>\n```\nText; here.\n```")
-    assert [(f["rule"], f["line"]) for f in findings] == [("semicolon", 4)], findings
+    _check([(f["rule"], f["line"]) for f in findings] == [("semicolon", 4)], findings)
     # a quote after a paragraph starts a block quote, so a type 7 tag in it starts a block
     findings, _ = lint("Paragraph.\n> <widget>\n> ```\n> Text; here.\n> ```")
-    assert [(f["rule"], f["line"]) for f in findings] == [("semicolon", 4)], findings
+    _check([(f["rule"], f["line"]) for f in findings] == [("semicolon", 4)], findings)
     # #80: six cases where the fixes for #74, #75 and #79 broke a result. The expected
     # lines are those of CommonMark.
     for text, lines_ in (
@@ -3746,14 +3751,14 @@ def selftest():
             (">  - a\n>    > - b\n\n      x; y\n", []),
             ("- a\n  ```\n     x\n     ```\n  ```\nb; c\n", [6]),
             ("- ```\n     x\n  ```\n  after; y\n", [4])):
-        assert semicolon_lines(text) == lines_, (text, semicolon_lines(text))
+        _check(semicolon_lines(text) == lines_, (text, semicolon_lines(text)))
     # 5. an item whose first line is code ends the sentence before it
     findings, _ = lint("Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi\n"
                        "-     code here\n"
                        "  omicron pi rho sigma tau upsilon phi chi psi omega one two three end.\n")
-    assert not any(f["rule"] == "long-sentence" for f in findings), findings
+    _check(not any(f["rule"] == "long-sentence" for f in findings), findings)
     # an item that ends the quote of a fence in an outer item is item text (#85)
-    assert semicolon_lines("- a\n  > - ```\n  >   code\n  - b; c\n") == [4]
+    _check(semicolon_lines("- a\n  > - ```\n  >   code\n  - b; c\n") == [4])
     # #88: five results that the fixes for #80 and #85 broke. The expected lines are those
     # of CommonMark.
     for text, lines_ in (
@@ -3813,7 +3818,7 @@ def selftest():
             ("- a\n  > - <div>\n>   ~~~\n>   code; y\n>   ~~~\n", []),
             # the same quote moved right: the HTML block goes on, and its text is prose
             ("- a\n  > - <div>\n  >   ~~~\n  >   code; y\n  >   ~~~\n", [4])):
-        assert semicolon_lines(text) == lines_, (text, semicolon_lines(text))
+        _check(semicolon_lines(text) == lines_, (text, semicolon_lines(text)))
     print("selftest OK")
 
 
